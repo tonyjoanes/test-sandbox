@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Write .NET tests as sentences. No feature files, no step bindings, any test framework.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Prose.Tests" />
+  </ItemGroup>
+</Project>
