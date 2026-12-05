@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared helpers for the scripts: PAT auth, paging, retries, JSON access, tables/CSV, stats. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>AdoInsights</RootNamespace>
+  </PropertyGroup>
+</Project>
