@@ -1,0 +1,40 @@
+# Runs experiments/azure-devops-insights-scripts/ in this GitHub sandbox.
+# The scripts target a real Azure DevOps organisation; here every script is run against
+# tests/fake_ado.py (a fake Azure DevOps REST API) so they are built and exercised on every change.
+
+name: ADO Insights Scripts
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'experiments/azure-devops-insights-scripts/**'
+      - '.github/workflows/ado-insights-scripts.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'experiments/azure-devops-insights-scripts/**'
+      - '.github/workflows/ado-insights-scripts.yml'
+
+defaults:
+  run:
+    working-directory: experiments/azure-devops-insights-scripts
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  scripts:
+    name: Run every script against the fake API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: experiments/azure-devops-insights-scripts/global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run scripts
+        run: tests/run-against-fake.sh
