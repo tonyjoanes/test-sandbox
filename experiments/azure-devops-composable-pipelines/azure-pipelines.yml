@@ -1,0 +1,208 @@
+# =============================================================================
+# azure-pipelines.yml                                  (OWNED BY THE API TEAM)
+#
+# This file is ours. We can read every line of the pipeline that ships our
+# service, and change what we need to. The heavy lifting is done by templates
+# the platform team governs; we compose them rather than inherit a black box.
+#
+# Three levels of autonomy appear below, each marked with its LEVEL tag:
+#   LEVEL 1  Standard usage      - pass parameters, take the defaults
+#   LEVEL 2  Hook/step injection - add steps through stepList parameters
+#   LEVEL 3  Stage replacement   - swap one platform stage for our own YAML
+# =============================================================================
+
+trigger:
+  branches:
+    include:
+    - main
+  paths:
+    exclude:
+    - README.md
+
+pr:
+  branches:
+    include:
+    - main
+
+# -----------------------------------------------------------------------------
+# Where the platform templates come from.
+#
+# In a real organisation they live in their own repository and are pinned to a
+# released tag, so a platform change only reaches us when we bump `ref`:
+#
+#   resources:
+#     repositories:
+#     - repository: platform
+#       type: git
+#       name: PlatformEngineering/platform-templates
+#       ref: refs/tags/v2.4.0
+#
+# ...and every reference below gets an @platform suffix:
+#
+#   - template: stages/build-dotnet.yml@platform
+#
+# In this example repository the templates sit alongside the app, so the
+# references are plain relative paths.
+# -----------------------------------------------------------------------------
+
+variables:
+  buildConfiguration: Release
+
+stages:
+
+# =============================================================================
+# BUILD + TEST
+# =============================================================================
+- template: platform-templates/stages/build-dotnet.yml
+  parameters:
+
+    # ---- LEVEL 1: Standard usage ---------------------------------------------
+    # Tell the template where things are and which SDK to use. Everything not
+    # set here (vmImage, coverage publishing, artefact names...) keeps the
+    # platform default.
+    solutionPath: src/SampleApi/SampleApi.slnx
+    projectToPublish: src/SampleApi/SampleApi.Api/SampleApi.Api.csproj
+    testProjects: src/SampleApi/**/*.Tests.csproj
+    buildConfiguration: ${{ variables.buildConfiguration }}
+    dotnetVersion: 10.0.x
+    infraPath: infra
+
+    # ---- LEVEL 2: Hook / step injection --------------------------------------
+    # Add our own steps at the platform's published extension points. The
+    # template stays untouched; our steps run inside its governed job.
+    postBuildSteps:
+    - script: |
+        set -euo pipefail
+        dotnet list src/SampleApi/SampleApi.slnx package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+        if grep -q -E '^\s*>.*\b(High|Critical)\b' vulnerable.txt; then
+          echo "##vso[task.logissue type=error]High or critical vulnerable packages found."
+          exit 1
+        fi
+      displayName: 'Team hook: fail on high/critical vulnerable packages'
+
+    # LEVEL 2, the lighter alternative to LEVEL 3 below: keep the platform's
+    # Test stage (checkout, SDK, coverage publishing) and replace only the test
+    # steps. Write results under $(Agent.TempDirectory)/TestResults so the
+    # platform's coverage step finds them. (Ignored while testStageOverride
+    # is set.)
+    #
+    # customTestStepList:
+    # - task: DotNetCoreCLI@2
+    #   displayName: Unit tests only
+    #   inputs:
+    #     command: test
+    #     projects: src/SampleApi/**/*.Tests.csproj
+    #     arguments: >-
+    #       --configuration $(buildConfiguration)
+    #       --filter "Category=Unit"
+    #       --collect "XPlat Code Coverage"
+    #       --results-directory $(Agent.TempDirectory)/TestResults
+
+    # ---- LEVEL 3: Full stage replacement -------------------------------------
+    # The platform's Test stage runs on one Linux agent. We also support
+    # Windows hosting, so we replace that one stage with our own: a matrix
+    # across both OSes, unit and API tests reported separately. Build and the
+    # deploy stages stay exactly as the platform ships them.
+    #
+    # The only contract: the stage must be called 'Test', because the dev
+    # deployment below depends on it.
+    testStageOverride:
+    - stage: Test
+      displayName: Test (team-owned, Linux + Windows)
+      dependsOn: []
+      jobs:
+      - job: Test
+        displayName: Test on
+        strategy:
+          matrix:
+            linux:
+              vmImage: ubuntu-latest
+            windows:
+              vmImage: windows-latest
+        pool:
+          vmImage: $(vmImage)
+        steps:
+        - checkout: self
+          fetchDepth: 1
+
+        - task: UseDotNet@2
+          displayName: Use .NET 10
+          inputs:
+            packageType: sdk
+            version: 10.0.x
+
+        - task: DotNetCoreCLI@2
+          displayName: Unit tests
+          inputs:
+            command: test
+            projects: src/SampleApi/**/*.Tests.csproj
+            testRunTitle: Unit ($(Agent.OS))
+            arguments: >-
+              --configuration $(buildConfiguration)
+              --filter "Category=Unit"
+              --collect "XPlat Code Coverage"
+              --results-directory $(Agent.TempDirectory)/TestResults
+
+        - task: DotNetCoreCLI@2
+          displayName: API tests (in-process)
+          inputs:
+            command: test
+            projects: src/SampleApi/**/*.Tests.csproj
+            testRunTitle: API ($(Agent.OS))
+            arguments: >-
+              --configuration $(buildConfiguration)
+              --filter "Category=Api"
+
+        - task: PublishCodeCoverageResults@2
+          displayName: Publish code coverage
+          condition: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Linux'))
+          inputs:
+            summaryFileLocation: $(Agent.TempDirectory)/TestResults/**/coverage.cobertura.xml
+
+# =============================================================================
+# DEPLOY — one stage per environment, generated by the platform's loop.
+# =============================================================================
+- template: platform-templates/stages/deploy-environment-loop.yml
+  parameters:
+    workloadName: sampleapi
+
+    # ---- LEVEL 1: Standard usage ---------------------------------------------
+    # Our environments, as data. Adding 'test' is one more list item; the
+    # loop generates the stage, the Bicep deployment and the app deployment.
+    environments:
+    - name: dev
+      serviceConnection: sc-sampleapi-dev
+      resourceGroup: rg-sampleapi-dev
+      bicepParamFile: parameters/dev.bicepparam
+      dependsOn:
+      - Build
+      - Test
+      condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+
+    - name: prod
+      serviceConnection: sc-sampleapi-prod
+      resourceGroup: rg-sampleapi-prod
+      bicepParamFile: parameters/prod.bicepparam
+      dependsOn:
+      - Deploy_dev
+      condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+      whatIf: true   # print the infra diff in the log before deploying
+
+    # ---- LEVEL 2: Hook / step injection --------------------------------------
+    # Runs in every environment after the app is deployed. Bicep outputs are
+    # available as $(bicep.<output>), so the hook needs no hard-coded URLs.
+    postDeploySteps:
+    - pwsh: |
+        $url = "https://$(bicep.appServiceHostName)/health"
+        foreach ($attempt in 1..10) {
+          try {
+            $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10
+            if ($response.StatusCode -eq 200) { Write-Host "Healthy: $url"; exit 0 }
+          } catch {
+            Write-Host ("Attempt {0}: {1}" -f $attempt, $_.Exception.Message)
+          }
+          Start-Sleep -Seconds 15
+        }
+        Write-Host "##vso[task.logissue type=error]$url never reported healthy."
+        exit 1
+      displayName: 'Team hook: smoke test /health'

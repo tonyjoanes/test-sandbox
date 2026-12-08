@@ -1,0 +1,213 @@
+# =============================================================================
+# platform-templates/stages/build-dotnet.yml                  (PLATFORM-OWNED)
+#
+# Emits two stages that run in parallel:
+#   Build — restore, build, validate Bicep, publish the app + infra artefacts
+#   Test  — restore, build, run tests, publish results and coverage
+#
+# Extension points (all optional; leave them out for the standard path):
+#   preBuildSteps / postBuildSteps   stepList   Hooks: run extra steps around the build.
+#   customTestStepList               stepList   Replace the default test steps, keep the
+#                                               governed Test stage around them.
+#   testStageOverride                stageList  Replace the whole Test stage. It must be
+#                                               named 'Test' (deploy stages depend on it).
+#
+# Contract with downstream templates: the app is published as a zip in the
+# '<artifactName>' artefact, and the Bicep in the 'infra' artefact.
+# =============================================================================
+parameters:
+- name: solutionPath
+  displayName: Solution (or project) to restore, build and test
+  type: string
+
+- name: projectToPublish
+  displayName: Web project to publish as the deployable package
+  type: string
+
+- name: testProjects
+  displayName: Glob or path of the test projects
+  type: string
+  default: '**/*.Tests.csproj'
+
+- name: buildConfiguration
+  type: string
+  default: Release
+  values:
+  - Debug
+  - Release
+
+- name: dotnetVersion
+  displayName: .NET SDK version (UseDotNet@2 syntax)
+  type: string
+  default: 10.0.x
+
+- name: infraPath
+  displayName: Folder holding main.bicep, modules/ and parameters/
+  type: string
+  default: infra
+
+- name: artifactName
+  type: string
+  default: drop
+
+- name: vmImage
+  type: string
+  default: ubuntu-latest
+
+- name: publishCodeCoverage
+  type: boolean
+  default: true
+
+# --- Extension points ---------------------------------------------------------
+- name: preBuildSteps
+  type: stepList
+  default: []
+
+- name: postBuildSteps
+  type: stepList
+  default: []
+
+- name: customTestStepList
+  type: stepList
+  default: []
+
+- name: testStageOverride
+  type: stageList
+  default: []
+
+stages:
+# -----------------------------------------------------------------------------
+# Build
+# -----------------------------------------------------------------------------
+- stage: Build
+  displayName: Build
+  dependsOn: []
+  jobs:
+  - job: Build
+    displayName: Build and publish
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+    steps:
+    - checkout: self
+      fetchDepth: 1
+
+    - task: UseDotNet@2
+      displayName: Use .NET ${{ parameters.dotnetVersion }}
+      inputs:
+        packageType: sdk
+        version: ${{ parameters.dotnetVersion }}
+
+    # Hook: team steps before the build (e.g. generate code, fetch config).
+    - ${{ each step in parameters.preBuildSteps }}:
+      - ${{ step }}
+
+    - task: DotNetCoreCLI@2
+      displayName: Restore
+      inputs:
+        command: restore
+        projects: ${{ parameters.solutionPath }}
+
+    - task: DotNetCoreCLI@2
+      displayName: Build (${{ parameters.buildConfiguration }})
+      inputs:
+        command: build
+        projects: ${{ parameters.solutionPath }}
+        arguments: --configuration ${{ parameters.buildConfiguration }} --no-restore
+
+    - task: DotNetCoreCLI@2
+      displayName: Publish web package
+      inputs:
+        command: publish
+        publishWebProjects: false
+        projects: ${{ parameters.projectToPublish }}
+        arguments: >-
+          --configuration ${{ parameters.buildConfiguration }}
+          --no-build
+          --output $(Build.ArtifactStagingDirectory)/app
+        zipAfterPublish: true
+
+    # Fail fast on broken Bicep: compile main.bicep and every .bicepparam
+    # before anything reaches an environment. No Azure login needed.
+    - script: |
+        set -euo pipefail
+        az bicep build --file "${{ parameters.infraPath }}/main.bicep" --stdout > /dev/null
+        for paramFile in "${{ parameters.infraPath }}"/parameters/*.bicepparam; do
+          echo "Validating ${paramFile}"
+          az bicep build-params --file "${paramFile}" --stdout > /dev/null
+        done
+      displayName: Validate Bicep
+
+    - task: CopyFiles@2
+      displayName: Stage infra
+      inputs:
+        SourceFolder: ${{ parameters.infraPath }}
+        Contents: |
+          **/*.bicep
+          **/*.bicepparam
+          **/bicepconfig.json
+        TargetFolder: $(Build.ArtifactStagingDirectory)/infra
+
+    # Hook: team steps after the build (e.g. SBOM, vulnerability scan, OpenAPI export).
+    - ${{ each step in parameters.postBuildSteps }}:
+      - ${{ step }}
+
+    - publish: $(Build.ArtifactStagingDirectory)/app
+      displayName: Publish '${{ parameters.artifactName }}' artefact
+      artifact: ${{ parameters.artifactName }}
+
+    - publish: $(Build.ArtifactStagingDirectory)/infra
+      displayName: Publish 'infra' artefact
+      artifact: infra
+
+# -----------------------------------------------------------------------------
+# Test — the platform default, unless the team supplied testStageOverride.
+# -----------------------------------------------------------------------------
+- ${{ if eq(length(parameters.testStageOverride), 0) }}:
+  - stage: Test
+    displayName: Test
+    dependsOn: []   # runs alongside Build
+    jobs:
+    - job: Test
+      displayName: Run tests
+      pool:
+        vmImage: ${{ parameters.vmImage }}
+      steps:
+      - checkout: self
+        fetchDepth: 1
+
+      - task: UseDotNet@2
+        displayName: Use .NET ${{ parameters.dotnetVersion }}
+        inputs:
+          packageType: sdk
+          version: ${{ parameters.dotnetVersion }}
+
+      - ${{ if eq(length(parameters.customTestStepList), 0) }}:
+        # Standard path: run every test project, publish TRX + Cobertura coverage.
+        - task: DotNetCoreCLI@2
+          displayName: Test (${{ parameters.buildConfiguration }})
+          inputs:
+            command: test
+            projects: ${{ parameters.testProjects }}
+            publishTestResults: true
+            arguments: >-
+              --configuration ${{ parameters.buildConfiguration }}
+              --collect "XPlat Code Coverage"
+              --results-directory $(Agent.TempDirectory)/TestResults
+
+      - ${{ else }}:
+        # Team-supplied test steps. They run inside this governed stage, so the
+        # checkout, SDK and coverage publishing around them stay standard.
+        - ${{ each step in parameters.customTestStepList }}:
+          - ${{ step }}
+
+      - ${{ if parameters.publishCodeCoverage }}:
+        - task: PublishCodeCoverageResults@2
+          displayName: Publish code coverage
+          condition: succeededOrFailed()
+          inputs:
+            summaryFileLocation: $(Agent.TempDirectory)/TestResults/**/coverage.cobertura.xml
+
+- ${{ else }}:
+  # Full replacement: the team owns this stage end to end.
+  - ${{ each stage in parameters.testStageOverride }}:
+    - ${{ stage }}

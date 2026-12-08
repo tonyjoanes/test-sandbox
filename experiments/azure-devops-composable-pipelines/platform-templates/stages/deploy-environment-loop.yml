@@ -1,0 +1,103 @@
+# =============================================================================
+# platform-templates/stages/deploy-environment-loop.yml       (PLATFORM-OWNED)
+#
+# Generates one deployment stage per entry in `environments` at compile time,
+# via ${{ each }}. Adding an environment is one more list item in the team's
+# pipeline, not another copy of a stage.
+#
+# Each environment object:
+#   name              (required) dev | test | prod ...; becomes Deploy_<name>
+#   serviceConnection (required) Azure Resource Manager service connection
+#   resourceGroup     (required) target resource group
+#   bicepParamFile    (required) path inside the infra artefact, e.g. parameters/dev.bicepparam
+#   dependsOn         (optional) list of stage names; omit to depend on the previous stage
+#   condition         (optional) stage condition; default succeeded()
+#   adoEnvironment    (optional) ADO Environment for approvals/checks; default <workloadName>-<name>
+#   variableGroup     (optional) variable group linked to this stage
+#   whatIf            (optional) run a Bicep what-if before deploying; default false
+#   location          (optional) only used when createResourceGroup is true
+#
+# Extension points: preDeploySteps / postDeploySteps (stepList). Post-deploy
+# steps can read the Bicep outputs as $(bicep.<outputName>).
+# =============================================================================
+parameters:
+- name: workloadName
+  type: string
+
+- name: environments
+  type: object
+
+- name: artifactName
+  type: string
+  default: drop
+
+- name: vmImage
+  type: string
+  default: ubuntu-latest
+
+- name: createResourceGroup
+  type: boolean
+  default: false
+
+# --- Extension points ---------------------------------------------------------
+- name: preDeploySteps
+  type: stepList
+  default: []
+
+- name: postDeploySteps
+  type: stepList
+  default: []
+
+stages:
+- ${{ each env in parameters.environments }}:
+  - stage: Deploy_${{ env.name }}
+    displayName: Deploy ${{ env.name }}
+    ${{ if env.dependsOn }}:
+      dependsOn: ${{ env.dependsOn }}
+    condition: ${{ coalesce(env.condition, 'succeeded()') }}
+    ${{ if env.variableGroup }}:
+      variables:
+      - group: ${{ env.variableGroup }}
+    jobs:
+    - deployment: Deploy
+      displayName: Deploy to ${{ env.name }}
+      pool:
+        vmImage: ${{ parameters.vmImage }}
+      # Approvals, business hours, branch control etc. are checks configured on
+      # this ADO Environment and on the service connection, not in YAML.
+      environment: ${{ coalesce(env.adoEnvironment, format('{0}-{1}', parameters.workloadName, env.name)) }}
+      strategy:
+        runOnce:
+          deploy:
+            steps:
+            - download: current
+              artifact: infra
+              displayName: Download infra
+
+            - download: current
+              artifact: ${{ parameters.artifactName }}
+              displayName: Download app package
+
+            - ${{ each step in parameters.preDeploySteps }}:
+              - ${{ step }}
+
+            - template: ../steps/bicep-deploy.yml
+              parameters:
+                serviceConnection: ${{ env.serviceConnection }}
+                resourceGroup: ${{ env.resourceGroup }}
+                parameterFile: $(Pipeline.Workspace)/infra/${{ env.bicepParamFile }}
+                deploymentName: ${{ parameters.workloadName }}-${{ env.name }}-$(Build.BuildId)
+                whatIf: ${{ coalesce(env.whatIf, false) }}
+                createResourceGroup: ${{ parameters.createResourceGroup }}
+                location: ${{ coalesce(env.location, 'uksouth') }}
+
+            - task: AzureWebApp@1
+              displayName: Deploy app to $(bicep.appServiceName)
+              inputs:
+                azureSubscription: ${{ env.serviceConnection }}
+                appType: webAppLinux
+                appName: $(bicep.appServiceName)
+                package: $(Pipeline.Workspace)/${{ parameters.artifactName }}/**/*.zip
+
+            - ${{ each step in parameters.postDeploySteps }}:
+              - ${{ step }}

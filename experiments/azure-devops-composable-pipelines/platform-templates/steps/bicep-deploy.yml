@@ -1,0 +1,100 @@
+# =============================================================================
+# platform-templates/steps/bicep-deploy.yml                   (PLATFORM-OWNED)
+#
+# Deploys a .bicepparam file at resource-group scope. The .bicepparam file's
+# `using` statement names the template, so the template and its parameters can
+# never drift apart. Every Bicep output is exported as a pipeline variable
+# named <outputVariablePrefix>.<outputName>, e.g. $(bicep.appServiceName).
+# =============================================================================
+parameters:
+- name: serviceConnection
+  type: string
+
+- name: resourceGroup
+  type: string
+
+- name: parameterFile
+  displayName: Path to the .bicepparam file
+  type: string
+
+- name: deploymentName
+  type: string
+
+- name: additionalParameters
+  displayName: Extra overrides, e.g. "imageTag=1.2.3" (merged over the .bicepparam values)
+  type: string
+  default: ''
+
+- name: whatIf
+  type: boolean
+  default: false
+
+- name: createResourceGroup
+  type: boolean
+  default: false
+
+- name: location
+  type: string
+  default: uksouth
+
+- name: outputVariablePrefix
+  type: string
+  default: bicep
+
+steps:
+- ${{ if parameters.createResourceGroup }}:
+  - task: AzureCLI@2
+    displayName: Ensure resource group ${{ parameters.resourceGroup }}
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: az group create --name "$RESOURCE_GROUP" --location "$LOCATION" --output none
+    env:
+      RESOURCE_GROUP: ${{ parameters.resourceGroup }}
+      LOCATION: ${{ parameters.location }}
+
+- ${{ if parameters.whatIf }}:
+  - task: AzureCLI@2
+    displayName: What-if ${{ parameters.deploymentName }}
+    inputs:
+      azureSubscription: ${{ parameters.serviceConnection }}
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        set -euo pipefail
+        # ADDITIONAL_PARAMETERS is deliberately unquoted: it may hold several key=value pairs.
+        az deployment group what-if \
+          --name "$DEPLOYMENT_NAME" \
+          --resource-group "$RESOURCE_GROUP" \
+          --parameters "$PARAMETER_FILE" $ADDITIONAL_PARAMETERS
+    env:
+      DEPLOYMENT_NAME: ${{ parameters.deploymentName }}
+      RESOURCE_GROUP: ${{ parameters.resourceGroup }}
+      PARAMETER_FILE: ${{ parameters.parameterFile }}
+      ADDITIONAL_PARAMETERS: ${{ parameters.additionalParameters }}
+
+- task: AzureCLI@2
+  displayName: Deploy Bicep ${{ parameters.deploymentName }}
+  inputs:
+    azureSubscription: ${{ parameters.serviceConnection }}
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      set -euo pipefail
+      outputs=$(az deployment group create \
+        --name "$DEPLOYMENT_NAME" \
+        --resource-group "$RESOURCE_GROUP" \
+        --parameters "$PARAMETER_FILE" $ADDITIONAL_PARAMETERS \
+        --query properties.outputs \
+        --output json)
+
+      # {"appServiceName":{"type":"String","value":"app-..."}} -> $(bicep.appServiceName)
+      echo "$outputs" | jq -r --arg prefix "$OUTPUT_PREFIX" \
+        'to_entries[] | "##vso[task.setvariable variable=\($prefix).\(.key)]\(.value.value)"'
+  env:
+    DEPLOYMENT_NAME: ${{ parameters.deploymentName }}
+    RESOURCE_GROUP: ${{ parameters.resourceGroup }}
+    PARAMETER_FILE: ${{ parameters.parameterFile }}
+    ADDITIONAL_PARAMETERS: ${{ parameters.additionalParameters }}
+    OUTPUT_PREFIX: ${{ parameters.outputVariablePrefix }}
