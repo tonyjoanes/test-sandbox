@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Picked up by the shared library and by every single-file script under scripts/.
+    File-based apps default to PublishAot=true, which turns on trimming analysers that complain
+    about System.Text.Json reflection. These scripts are run with `dotnet run`, never AOT-published.
+  -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <PublishAot>false</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+</Project>
