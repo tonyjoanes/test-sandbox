@@ -1,0 +1,12 @@
+# SAFE FIXTURE. A composite action whose nested action is pinned to a full commit SHA.
+name: Set up toolchain (safe fixture)
+description: Installs the .NET SDK. Callers that pin this action by SHA get exactly this setup-dotnet commit.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: 10.0.x
+    - name: Show SDK
+      shell: bash
+      run: dotnet --version

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>A deliberately tiny library. It is only here so the sample workflows have something to build, test, pack and sign.</Description>
+    <PackageId>Sandbox.Sample.Greetings</PackageId>
+  </PropertyGroup>
+</Project>

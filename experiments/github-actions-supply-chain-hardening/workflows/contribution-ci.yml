@@ -1,0 +1,46 @@
+# SAMPLE WORKFLOW. Stored outside .github/workflows so it never runs in this repository.
+# To use it for real, copy it into .github/workflows/.
+#
+# The untrusted lane. It runs for every pull request, including pull requests from forks, so it assumes the
+# code is hostile: a read-only token, no secrets, no publishing, and the checkout does not keep the token.
+name: Contribution CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'experiments/github-actions-supply-chain-hardening/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contribution-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: experiments/github-actions-supply-chain-hardening
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  build-and-test:
+    name: Build and test (untrusted code, read-only token)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: experiments/github-actions-supply-chain-hardening/global.json
+      - name: Build
+        run: dotnet build -c Release
+      - name: Test
+        run: dotnet test -c Release --no-build
+      - name: Lint workflows
+        run: dotnet run --project tools/WorkflowLint -c Release --no-build -- workflows samples/safe

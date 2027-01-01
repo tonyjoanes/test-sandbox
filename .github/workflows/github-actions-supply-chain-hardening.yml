@@ -1,0 +1,57 @@
+# Runs experiments/github-actions-supply-chain-hardening/ on changes to it.
+# This workflow follows the lab's own advice: it only runs on pull_request (never pull_request_target), the token is
+# read-only, it uses no secrets, every action is pinned to a full commit SHA, and the linter checks this file too.
+
+name: GitHub Actions Supply Chain Hardening
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'experiments/github-actions-supply-chain-hardening/**'
+      - '.github/workflows/github-actions-supply-chain-hardening.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'experiments/github-actions-supply-chain-hardening/**'
+      - '.github/workflows/github-actions-supply-chain-hardening.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: experiments/github-actions-supply-chain-hardening
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  lint-build-test:
+    name: Lint, build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: experiments/github-actions-supply-chain-hardening/global.json
+      - name: Build
+        run: dotnet build -c Release
+      - name: Test
+        run: dotnet test -c Release --no-build
+      - name: Lint the lab's workflows, the safe samples and this workflow
+        run: >-
+          dotnet run --project tools/WorkflowLint -c Release --no-build --
+          workflows
+          samples/safe
+          ../../.github/workflows/github-actions-supply-chain-hardening.yml
+      - name: The misconfigured samples must fail the linter (read as text, never run)
+        run: |
+          if dotnet run --project tools/WorkflowLint -c Release --no-build -- samples/misconfigured; then
+            echo "::error::WorkflowLint passed the misconfigured samples, so a rule has stopped working."
+            exit 1
+          fi

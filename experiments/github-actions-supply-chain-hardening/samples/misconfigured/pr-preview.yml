@@ -1,0 +1,25 @@
+# DELIBERATELY INSECURE FIXTURE. Static test data for WorkflowLint.
+# It is stored outside .github/workflows so GitHub never runs it. Never copy it into a real repository.
+# It shows the pattern from the ProjectDiscovery incident: pull_request_target + checking out the PR head,
+# with secrets in reach, a write-all token and actions on movable tags.
+name: PR preview (insecure fixture)
+
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+
+permissions: write-all
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: example-org/scan-action@v3
+      - uses: ./samples/misconfigured/actions/bootstrap
+      - name: Build the pull request
+        env:
+          PUBLISH_TOKEN: ${{ secrets.FAKE_PUBLISH_TOKEN }}
+        run: echo "an insecure workflow would build untrusted pull request code here"

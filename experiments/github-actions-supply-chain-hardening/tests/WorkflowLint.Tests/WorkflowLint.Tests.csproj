@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../tools/WorkflowLint/WorkflowLint.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The fixtures and the lab's sample workflows are copied next to the test binaries and read as text. Nothing runs them. -->
+    <None Include="../../samples/**/*.yml" LinkBase="samples" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../workflows/**/*.yml" LinkBase="workflows" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
