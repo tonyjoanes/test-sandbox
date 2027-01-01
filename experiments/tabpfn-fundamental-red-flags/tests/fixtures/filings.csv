@@ -1,0 +1,4 @@
+name,revenue_cur,revenue_pri,cost_of_revenue_cur,cost_of_revenue_pri,gross_profit_cur,gross_profit_pri,operating_income_cur,operating_income_pri,net_income_cur,net_income_pri,ocf_cur,ocf_pri,capex_cur,capex_pri,interest_expense_cur,shares_diluted_cur,shares_diluted_pri,assets_cur,assets_pri,assets_current_cur,assets_current_pri,liabilities_current_cur,liabilities_current_pri,liabilities_cur,equity_cur,retained_earnings_cur,debt_long_cur,debt_long_pri,debt_current_cur,debt_current_pri
+steady,1000,900,600,540,,,150,126,100,90,180,150,40,30,10,100,102,2000,1900,800,700,400,400,1000,1000,500,300,320,50,50
+derived_gp,200,250,150,175,,,-10,20,-20,5,-5,10,,5,0,50,40,400,420,100,120,80,60,300,100,-50,,,,
+reported_gp,500,400,,,200,150,0,20,,,,,,,,,,1000,,,,,,,,,,,,
