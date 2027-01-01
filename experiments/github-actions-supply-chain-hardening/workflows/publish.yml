@@ -1,0 +1,95 @@
+# SAMPLE WORKFLOW. Stored outside .github/workflows so it never runs in this repository.
+# To use it for real, copy it into .github/workflows/ and create the 'release' environment (see the README).
+#
+# The trusted lane. It only runs code that is already on main (a push to main, or a manual run that the job
+# condition limits to main). Building and publishing are separate jobs: the build job has a read-only token
+# and no secrets; the publish job waits for a human to approve the 'release' environment, and only that job
+# can read the publish secret or request a signing token.
+name: Publish (trusted)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'experiments/github-actions-supply-chain-hardening/src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  build:
+    name: Build the package from trusted code
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: experiments/github-actions-supply-chain-hardening
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: experiments/github-actions-supply-chain-hardening/global.json
+      - name: Test
+        run: dotnet test -c Release
+      - name: Pack
+        run: dotnet pack src/Sample.Greetings -c Release -o "$RUNNER_TEMP/package" -p:Version=1.0.${{ github.run_number }}
+      - name: Record checksums
+        working-directory: ${{ runner.temp }}/package
+        run: sha256sum *.nupkg > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+          if-no-files-found: error
+          retention-days: 5
+
+  publish:
+    name: Sign and publish (needs approval)
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Required reviewers and a main-only deployment branch rule are set on this environment in repo settings.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write     # OIDC token used to get a short-lived signing certificate
+      attestations: write # store the signed build provenance
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+          path: package
+      - name: Verify checksums
+        working-directory: package
+        run: sha256sum --check SHA256SUMS
+      # attest-build-provenance is a composite action. At this SHA its nested actions/attest step is also
+      # pinned to a full SHA, which is exactly what UNPINNED_NESTED_ACTION checks for local composite actions.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: package/*.nupkg
+      - name: Publish (dry run with a fake token)
+        working-directory: package
+        env:
+          # FAKE_PUBLISH_TOKEN is a made-up secret name for this lab. Only this job, after approval, can read it.
+          FAKE_PUBLISH_TOKEN: ${{ secrets.FAKE_PUBLISH_TOKEN }}
+        run: |
+          if [ -z "$FAKE_PUBLISH_TOKEN" ]; then
+            echo "FAKE_PUBLISH_TOKEN is not set. That is expected in this lab."
+          fi
+          echo "Dry run: a real pipeline would push $(ls *.nupkg) to its feed here."
+          echo "Nothing is published and the token is never printed."

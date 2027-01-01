@@ -1,0 +1,15 @@
+# DELIBERATELY INSECURE FIXTURE. Static test data for WorkflowLint. Never run or copy it.
+# Even if a caller pins this composite action to a commit SHA, the nested actions below follow movable tags.
+name: Bootstrap (insecure fixture)
+description: A composite action that loads nested actions by tag.
+runs:
+  using: composite
+  steps:
+    - uses: example-org/setup-scanner@v2
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/scanner
+        key: scanner
+    - name: Run scanner
+      shell: bash
+      run: echo "scanner would run here"

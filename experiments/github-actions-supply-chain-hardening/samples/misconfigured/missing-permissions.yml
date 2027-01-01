@@ -1,0 +1,14 @@
+# DELIBERATELY INSECURE FIXTURE. Static test data for WorkflowLint. Never run or copy it.
+# No permissions block, so the token gets the repository default; an action pinned to a branch.
+name: Nightly (insecure fixture)
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@main
+      - run: echo "nightly work would run here"

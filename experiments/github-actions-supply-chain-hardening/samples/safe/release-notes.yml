@@ -1,0 +1,21 @@
+# SAFE FIXTURE. Static test data for WorkflowLint. It is never run.
+# The top level grants nothing; the one job that writes asks for exactly the scope it needs.
+name: Release notes (safe fixture)
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Draft notes
+        run: echo "release notes would be drafted here"
