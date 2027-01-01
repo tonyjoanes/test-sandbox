@@ -1,0 +1,16 @@
+ticker,company,cik,form,filing_period,filed,probability,percentile,flag,drivers,note
+MRNA,"Moderna, Inc.",1682852,10-K,2025-12-31,2026-02-20,0.3239,53.1,green,"revenue growth (-0.40, +0.31); free cash flow margin change (0.19, +0.13); operating margin change (-0.36, +0.12)",1 of 18 features missing
+RKLB,Rocket Lab Corp,1819994,10-K,2025-12-31,2026-02-26,0.451,75.6,amber,"free cash flow margin change (-0.27, +0.26); debt / assets (0.001, +0.09); liabilities / assets (0.26, +0.09)",
+NET,"Cloudflare, Inc.",1477333,10-K,2025-12-31,2026-02-26,0.2007,24.6,green,"return on assets (-0.017, +0.14); asset turnover (0.36, +0.09); gross margin change (-0.028, +0.08)",1 of 18 features missing
+AVGO,Broadcom Inc.,1730168,10-K,2025-10-31,2025-12-18,0.3354,55.2,green,"operating margin change (0.14, +0.52); operating margin (0.40, +0.31); asset turnover (0.37, +0.07)",
+KNSA,"Kiniksa Pharmaceuticals International, plc",1730430,10-K,2025-12-31,2026-02-24,0.2463,35.3,green,"operating margin change (0.22, +0.20); free cash flow margin change (0.14, +0.14); return on assets change (0.15, +0.03)",business address GB: outside the US-address universe the model was trained on; 2 of 18 features missing
+BKNG,Booking Holdings Inc.,1075531,10-K,2025-12-31,2026-02-18,0.1543,12.7,green,"operating margin (0.33, +0.20); accruals (profit vs cash flow) (-0.14, +0.15); interest cover (5.46, +0.10)",2 of 18 features missing
+AUTO,Auto Trader (UK),,,,,,,not scored,,UK/EU - not scored yet (does not file with the SEC)
+WKL,Wolters Kluwer (NL),,,,,,,not scored,,UK/EU - not scored yet (does not file with the SEC)
+MDT,Medtronic plc,1613103,10-K,2026-04-30,2026-06-18,0.099,1.2,green,"asset turnover (0.39, +0.13); operating margin (0.18, +0.01); liabilities / assets (0.46, +0.01)",business address IE: outside the US-address universe the model was trained on
+TBBB,BBB FOODS INC,1978954,20-F,2025-12-31,2026-04-02,,,not scored,,"latest annual report is a 20-F (period 2025-12-31, reported in MXN); the model was trained on US 10-K filings in USD"
+JKHY,JACK HENRY & ASSOCIATES INC,779152,10-K,2026-06-30,2026-08-28,0.1063,2.0,green,"operating margin (0.25, +0.11); liabilities / assets (0.35, +0.04)",1 of 18 features missing
+INTU,INTUIT INC.,896878,10-K,2026-07-31,2026-09-09,0.2093,26.7,green,"operating margin (0.27, +0.18); gross margin change (missing, +0.14); asset turnover (0.58, +0.07)",2 of 18 features missing
+VEEV,VEEVA SYSTEMS INC,1393052,10-K,2026-01-31,2026-03-20,0.2823,44.2,green,"operating margin (0.29, +0.17); asset turnover (0.36, +0.15); current ratio (4.89, +0.14)",2 of 18 features missing
+ADSK,"Autodesk, Inc.",769397,10-K,2026-01-31,2026-03-03,0.0985,1.1,green,"operating margin (0.22, +0.11); asset turnover (0.58, +0.08); free cash flow margin change (0.079, +0.04)",3 of 18 features missing
+PAYX,PAYCHEX INC,723531,10-K,2026-05-31,2026-07-17,0.1157,4.0,green,"operating margin (0.39, +0.18); asset turnover (0.40, +0.12)",

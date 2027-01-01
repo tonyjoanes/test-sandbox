@@ -1,0 +1,29 @@
+{
+  "label": "label_all",
+  "features": [
+    "rev_growth",
+    "gross_margin",
+    "gross_margin_chg",
+    "op_margin",
+    "op_margin_chg",
+    "fcf_margin",
+    "fcf_margin_chg",
+    "roa",
+    "roa_chg",
+    "accruals",
+    "leverage",
+    "liab_to_assets",
+    "current_ratio",
+    "interest_cover",
+    "share_chg",
+    "asset_turnover",
+    "log_assets",
+    "log_revenue"
+  ],
+  "n_train": 34027,
+  "train_filed_min": "2009-05-29",
+  "train_filed_max": "2025-03-31",
+  "base_rate": 0.3431,
+  "trained_on": "2027-01-01",
+  "train_seconds": 1.5
+}

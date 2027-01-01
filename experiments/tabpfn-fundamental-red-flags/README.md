@@ -154,6 +154,54 @@ Use `--source sec` on `download.py` to insist on the SEC's own ZIPs. For a quick
 `python src/train_eval.py --subsample 1000 --seeds 1 --variants core` runs in a few
 minutes.
 
+## Monthly red-flag scoring
+
+`src/score_tickers.py` turns the winning model (full-data LightGBM on the `all` label)
+into a reusable screen. It trains once, saves the model, and afterwards only scores.
+
+```bash
+cd experiments/tabpfn-fundamental-red-flags
+. /workspace/tabpfn-redflags/.venv/bin/activate   # or your own venv with requirements.txt
+
+# Once: fit LightGBM on every labelled filing and save models/lgbm_all_full.txt (about 2 seconds)
+python src/score_tickers.py --train
+
+# Every month: score a list of tickers with the saved model (a few seconds)
+python src/score_tickers.py MRNA RKLB NET AVGO KNSA BKNG AUTO WKL MDT TBBB JKHY INTU VEEV ADSK PAYX
+# or: python src/score_tickers.py --tickers-file tickers.txt
+```
+
+For each ticker the script:
+
+1. maps the ticker to its SEC CIK with `models/ticker_cik.csv` (built from the SEC
+   submissions data in the same Hugging Face re-host, commit `1099090`);
+2. finds the company's latest original 10-K in the raw data and computes the same 18
+   features as the experiment (checked: identical on the 1,964 filings shared with
+   `data/dataset.parquet`);
+3. outputs the red-flag probability, its percentile against each company's latest 10-K
+   filed in the 12 months up to the end of the data (US business address, non-financial,
+   revenue at least $50m), a flag (red = top 10%, amber = top 30%, else green), the
+   filing period and filed date, and the two or three features pushing the score up
+   most, from LightGBM's built-in SHAP values (`pred_contrib`).
+
+Results are written to `results/scores/<date>/scores.csv` and `scores.md`. The feature
+table for recent annual filings is cached in `data/scoring_features.parquet` and rebuilt
+automatically when the raw data changes (`--rebuild-features` forces it).
+
+To refresh the data, run `python src/download.py` (it skips quarters already present;
+delete the quarters you want to re-download). Retrain with `--train` only when you want
+the model to learn from newly labelled years; monthly scoring does not need it.
+
+Not scored: companies that do not file with the SEC (UK and EU listings such as AUTO and
+WKL), and foreign filers whose latest annual report is a 20-F or 40-F, such as TBBB
+(BBB Foods, 20-F in Mexican pesos, IFRS). Medtronic and Kiniksa file 10-Ks in USD but
+have non-US business addresses, so they are scored with a note that they sit outside
+the US-address universe the model was trained on.
+
+As of 1 January 2027 the data runs to filings made on **30 September 2026** (2026q3).
+The SEC still answers this machine with HTTP 403, and `1099090` is still the latest
+commit of the Hugging Face re-host, so no newer quarter was available.
+
 ## Files
 
 | Path | What it is |
@@ -166,6 +214,9 @@ minutes.
 | `src/report.py` | Summary, bootstrap intervals, pass check and chart |
 | `tests/` | pytest unit tests on tiny fixture data |
 | `results/` | Small derived outputs committed with this PR (no raw data, no per-company predictions) |
+| `src/score_tickers.py` | Monthly red-flag scoring of a ticker list with the saved LightGBM model |
+| `models/` | Saved LightGBM model, its metadata and the ticker-to-CIK map |
+| `results/scores/` | Scores written by `score_tickers.py` |
 
 The workflow `.github/workflows/tabpfn-red-flags.yml` runs only the unit tests on pull
 requests that touch this folder, with read-only permissions and actions pinned to full
