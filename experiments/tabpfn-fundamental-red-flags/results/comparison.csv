@@ -1,0 +1,13 @@
+variant,tabpfn,versus,versus_is_best_baseline,mean_diff_top10,diff_ci_low,diff_ci_high,years_won,years,passes
+all,tabpfn_v2_sub1000,lgbm_full,True,-0.0752,-0.0913,-0.059,0,11,False
+all,tabpfn_v2_sub1000,lgbm_sub1000,False,0.0017,-0.0095,0.0135,5,11,False
+all,tabpfn_v2_sub1000,logreg_sub1000,False,0.0494,0.0347,0.0603,9,11,False
+all,tabpfn_v2_sub3000,lgbm_full,True,-0.037,-0.0515,-0.0207,0,11,False
+all,tabpfn_v2_sub3000,lgbm_sub3000,False,0.0169,0.0051,0.0277,9,11,False
+all,tabpfn_v2_sub3000,logreg_sub3000,False,0.077,0.0596,0.0914,11,11,False
+core,tabpfn_v2_sub1000,lgbm_full,True,-0.0762,-0.0958,-0.0584,0,11,False
+core,tabpfn_v2_sub1000,lgbm_sub1000,False,0.0115,-0.0007,0.0239,8,11,False
+core,tabpfn_v2_sub1000,logreg_sub1000,False,0.0511,0.0354,0.0649,8,11,False
+core,tabpfn_v2_sub3000,lgbm_full,True,-0.0494,-0.0646,-0.0329,0,11,False
+core,tabpfn_v2_sub3000,lgbm_sub3000,False,0.0118,0.0003,0.0251,6,11,False
+core,tabpfn_v2_sub3000,logreg_sub3000,False,0.0719,0.0554,0.0908,9,11,False

@@ -1,0 +1,8 @@
+# Enough to run the unit tests in CI, without torch or TabPFN.
+lightgbm==4.7.0
+scikit-learn==1.10.0
+pandas==3.1.2
+numpy==2.6.0
+pyarrow==27.0.0
+requests==2.34.2
+pytest==9.2.0

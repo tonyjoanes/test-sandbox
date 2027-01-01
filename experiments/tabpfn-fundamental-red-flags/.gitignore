@@ -1,0 +1,7 @@
+# Raw SEC tables and the built dataset are large and can be rebuilt with src/download.py
+data/
+# Per-row predictions are rebuilt by src/train_eval.py
+results/predictions*.parquet
+__pycache__/
+.pytest_cache/
+.venv/
